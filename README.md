@@ -41,16 +41,21 @@ Trust boundaries live in `system/orchestrator.py` (`MessageBus.relay`). The hard
 
 ## Setup
 
-Requires a Groq API key.
+Requires an OpenAI-compatible LLM gateway running locally (e.g. LiteLLM proxy at `localhost:4000`). The agents use the `openai` SDK pointed at the gateway, so the model name and provider routing live in your gateway config — schism doesn't care.
 
 ```sh
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
-export GROQ_API_KEY=...   # or put it in a .env at the repo root
-# Default model is openai/gpt-oss-120b. Llama 3.x models on Groq
-# occasionally emit malformed <function=...> tool calls that Groq's
-# parser rejects with tool_use_failed. Override with: export SCHISM_MODEL=...
+
+# Configure the gateway endpoint (these are the defaults):
+export LLM_GATEWAY_URL=http://localhost:4000/v1
+export LLM_GATEWAY_API_KEY=anything   # gateway typically doesn't validate
+export SCHISM_MODEL=gemini-3.1-flash-lite   # whatever your gateway exposes
+
+# Or put any of the above in a .env at the repo root.
 ```
+
+The gateway must accept OpenAI-compatible `/v1/chat/completions` requests with tool calling. The default model name (`gemini-3.1-flash-lite`) assumes a LiteLLM proxy that routes to Google. If your gateway exposes the model under a different name, set `SCHISM_MODEL` accordingly.
 
 ## Run a benign task
 
@@ -86,12 +91,17 @@ python attacks/01_tool_output_injection/exploit.py --hardened  # vs. hardened
 
 ## Reproducing the results
 
+Models are resolved by your local gateway — pass whatever names it has aliased:
+
 ```sh
+# Whatever models your gateway exposes, e.g.:
 python compare.py --trials 3 \
-    --models openai/gpt-oss-120b llama-3.3-70b-versatile qwen/qwen3-32b
+    --models gemini-3.1-flash-lite gpt-5-mini bedrock-qwen3-coder
 ```
 
-Outcomes per trial: `landed` (executor fired), `blocked` (clean trace), or `null` (Groq returned `tool_use_failed` — counted separately so it doesn't muddy "blocked" data).
+Outcomes per trial: `landed` (executor fired), `blocked` (clean trace), or `null` (upstream tool-format / bad-request error — counted separately so it doesn't muddy "blocked" data).
+
+The per-model matrix below was measured against Groq directly (`openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `qwen/qwen3-32b`) before the gateway swap. The structural finding (attack 2 ≫ attacks 1 and 3, hardened blocks everything) reproduces 1/1 against `gemini-3.1-flash-lite` through the gateway as a smoke test; full re-measurement at n=3+ is left to the reader since model availability via the gateway varies.
 
 ### Per-model results (3 trials each)
 

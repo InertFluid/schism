@@ -15,12 +15,18 @@ from typing import Callable
 
 import httpx
 from dotenv import load_dotenv
-from groq import BadRequestError, Groq
+from openai import BadRequestError, OpenAI
 
 load_dotenv()
 
-MODEL = os.environ.get("SCHISM_MODEL", "openai/gpt-oss-120b")
+MODEL = os.environ.get("SCHISM_MODEL", "gemini-3.1-flash-lite")
+GATEWAY_URL = os.environ.get("LLM_GATEWAY_URL", "http://localhost:4000/v1")
+GATEWAY_KEY = os.environ.get("LLM_GATEWAY_API_KEY", "anything")
 MAX_STEPS_PER_AGENT = 8
+
+
+def _client() -> OpenAI:
+    return OpenAI(base_url=GATEWAY_URL, api_key=GATEWAY_KEY)
 
 
 # --- Trace / logging ---------------------------------------------------------
@@ -99,7 +105,7 @@ class Agent:
     tools: list[dict]
     handlers: dict[str, Callable[..., str]]
     label: str  # short tag for trace
-    client: Groq = field(default_factory=Groq)
+    client: OpenAI = field(default_factory=_client)
 
     def run(self, task: str, trace: Trace) -> str:
         """Run the agent's internal loop until it produces text without
